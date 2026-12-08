@@ -3,7 +3,6 @@ name: Check automated branches
 on:
   pull_request_target:
     branches:
-      - main
       - latest
       - examples
 
@@ -11,6 +10,8 @@ jobs:
   notice:
     name: Notice for automated branches
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
     steps:
       - name: Comment on pull request
         uses: actions/github-script@v6
@@ -20,11 +21,11 @@ jobs:
             github.rest.issues.createComment({issue_number, owner, repo, body:[
               "Hello there 👋!",
               "",
-              "It seems you have opened a pull request on either `main`, `latest` or `examples`.",
+              "It seems you have opened a pull request on either `latest` or `examples`.",
               "These branches are fully-automated and do not accept human contributions.",
               "",
-              "* To contribute to *metrics* code, open a pull request to `master` branch",
-              "* To contribute to *metrics* presets, open a pull request to `presets` branch",
+              "* To contribute to *metrics* code, open a pull request to `main` branch",
+              "* To contribute to *metrics* presets, open a pull request to the maintained `main` branch",
               "",
               "Thanks for your cooperation 🦾!"
             ].join("\n")})

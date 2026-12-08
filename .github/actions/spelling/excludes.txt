@@ -57,3 +57,8 @@ ignore$
 ^\Qtests/mocks/api/github/rest/emojis/get.mjs\E$
 ^\Qtests/mocks/api/axios/get/lichess.mjs\E$
 ^\Qtests/mocks/api/axios/get/steam.mjs\E$
+# Imported upstream snapshots and generated migration reports preserve original issue text.
+^docs/migration/(?:BASELINE\.md|UPSTREAM_BACKLOG\.md|comment-log\.json|comment-targets\.json|repository-baseline\.json|upstream-backlog\.json|upstream-open-issues\.json|upstream-open-prs\.json)$
+
+# Empty default font placeholder; same treatment as terminal template.
+^source/templates/classic/fonts\.css$
