@@ -1,5 +1,5 @@
 - name: Recent movies from Letterboxd
-  uses: lowlighter/metrics@latest
+  uses: EUR-UN/metrics-community@latest
   with:
     filename: metrics.plugin.letterboxd.svg
     token: NOT_NEEDED
