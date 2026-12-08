@@ -19,6 +19,8 @@ export default async function({login, q, imports, data, account}, {enabled = fal
       user = login
     if (!/^[\w-]+$/.test(user))
       throw {error: {message: "Invalid Letterboxd username"}}
+    if (!(limit > 0))
+      return {user, films: []}
 
     //Load rss feed
     const source = `https://${SITE}/${user}/rss/`
@@ -121,6 +123,8 @@ async function get(imports, link, {host, path, ...options}) {
     })
     if (status < 300)
       return data
+    if (!headers?.location)
+      throw new Error(`Redirect without location for ${url.href}`)
     url = new URL(headers.location, url)
   }
   throw new Error(`Too many redirects for ${link}`)
@@ -147,6 +151,10 @@ async function artwork(imports, link) {
   if (link) {
     try {
       const image = await get(imports, link, {host: CDN, path: /^\/resized\//, responseType: "arraybuffer"})
+      //Only decode raster formats, whatever the server claims the content is
+      const {format} = await imports.sharp(image).metadata()
+      if (!["jpeg", "png", "webp"].includes(format))
+        throw new Error(`Unsupported image format ${format}`)
       const buffer = await imports.sharp(image).resize({width: 96, height: 144}).jpeg().toBuffer()
       return `data:image/jpeg;base64,${buffer.toString("base64")}`
     }

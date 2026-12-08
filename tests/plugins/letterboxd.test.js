@@ -50,7 +50,10 @@ async function run({routes, user = "someone", limit = 4, login = "someone", enab
         return response
       },
     },
-    sharp: () => ({resize: () => ({jpeg: () => ({toBuffer: async () => Buffer.from("poster")})})}),
+    sharp: input => ({
+      metadata: async () => ({format: `${input}`.startsWith("<svg") ? "svg" : "jpeg"}),
+      resize: () => ({jpeg: () => ({toBuffer: async () => Buffer.from("poster")})}),
+    }),
     imgb64: async () => "data:image/png;base64,blank",
     htmlunescape: string => string,
     format: {error: error => error},
@@ -187,7 +190,26 @@ describe("Letterboxd plugin", () => {
       [RSS]: ok(feed(entry({link: film("heat-1995")}), entry({link: film("memento")}))),
     }})
     expect(result.films).toHaveLength(count)
-    expect(requests).toHaveLength(1 + count)
+    //A zero limit makes no request at all
+    expect(requests).toHaveLength(count ? 1 + count : 0)
+  })
+
+  test("omits a poster which is not a raster image", async () => {
+    const {result, requests} = await run({routes: {
+      [RSS]: ok(feed(entry({link: film("parasite-2019")}))),
+      [film("parasite-2019")]: ok(page()),
+      [POSTER]: ok(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')),
+    }})
+    expect(requests).toEqual([RSS, film("parasite-2019"), POSTER])
+    expect(result.films[0]).toMatchObject({director: "Bong Joon Ho", poster: "data:image/png;base64,blank"})
+  })
+
+  test("refuses a redirect without a location", async () => {
+    const {result} = await run({routes: {
+      [RSS]: ok(feed(entry({link: film("parasite-2019")}))),
+      [film("parasite-2019")]: {status: 301, headers: {}, data: ""},
+    }})
+    expect(result.films[0]).toMatchObject({title: "Parasite", director: ""})
   })
 
   test("reports a network failure on the feed", async () => {
