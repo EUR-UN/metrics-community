@@ -69,8 +69,10 @@ timecreated
 TRIAGED
 triaging
 tspan
+twemojis
 ubuntu
 unlocktime
+upvotes
 usd
 userid
 webscraping
