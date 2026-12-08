@@ -10,6 +10,7 @@ on:
       - '.github/workflows/branches.yml'
       - '.github/workflows/label.yml'
       - '.github/workflows/spelling.yml'
+      - '.github/actions/spelling/**'
       - '.github/workflows/upstream-sync.yml'
       - '.github/workflows/docker-publish.yml'
   release:

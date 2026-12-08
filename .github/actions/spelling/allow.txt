@@ -32,6 +32,7 @@ joinmastodon
 jpy
 keyrings
 leetcode
+letterboxd
 libvips
 lockfile
 lockfiles
@@ -65,6 +66,8 @@ steampowered
 SWE
 tdatum
 timecreated
+TRIAGED
+triaging
 tspan
 ubuntu
 unlocktime
