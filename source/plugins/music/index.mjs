@@ -27,6 +27,46 @@ const modes = {
   top: "Top played",
 }
 
+// Browser callback passed directly to Puppeteer. Keep it self-contained.
+export function extractPlaylistTracks(provider) {
+  function textWithoutExplicitBadge(element) {
+    if (!element)
+      return ""
+    const badges = [...element.querySelectorAll("*")].filter(node => {
+      const explicit = /^(?:explicit(?: content)?|e)$/i
+      const label = (node.getAttribute("aria-label") || node.getAttribute("title") || "").trim()
+      const marker = [node.localName, node.getAttribute("class") || "", node.getAttribute("data-testid") || ""].join(" ")
+      const semanticBadge = /(?:^|[\s_-])explicit(?:$|[\s_-])/i.test(marker)
+      // Only remove a marked descendant, never a title's unmarked text.
+      return (explicit.test(label) && (semanticBadge || node.matches("svg,[role=img],span,abbr"))) ||
+        (semanticBadge && explicit.test((node.textContent || "").trim()))
+    })
+    if (!badges.length)
+      return (element.innerText ?? element.textContent ?? "").trim()
+    const clone = element.cloneNode(true)
+    const originalNodes = [...element.querySelectorAll("*")]
+    const clonedNodes = [...clone.querySelectorAll("*")]
+    for (const badge of badges)
+      clonedNodes[originalNodes.indexOf(badge)]?.remove()
+    return (clone.textContent || "").trim()
+  }
+  if (provider === "apple") {
+    const tracklist = document.querySelector("embed-root")?.shadowRoot?.querySelector(".audio-tracklist")
+    return [...(tracklist?.querySelectorAll("embed-audio-tracklist-item") ?? [])].map(item => ({
+      name: textWithoutExplicitBadge(item.querySelector(".audio-tracklist-item__metadata h3")),
+      artist: textWithoutExplicitBadge(item.querySelector(".audio-tracklist-item__metadata h4")),
+      artwork: item.querySelector("apple-music-artwork")?.shadowRoot?.querySelector("picture source")?.srcset?.split(",")?.[0]?.replace(/\s+\d+x$/, ""),
+    }))
+  }
+  const cover = document.querySelector("div[style^='--image-src:']")
+  const artwork = cover ? window.getComputedStyle(cover).backgroundImage.match(/^url\(["']?(https:[^"')]+)["']?\)$/)?.[1] ?? null : null
+  return [...document.querySelectorAll("ol li")].map(item => ({
+    name: textWithoutExplicitBadge(item.querySelector("h3")),
+    artist: textWithoutExplicitBadge(item.querySelector("h4")),
+    artwork,
+  }))
+}
+
 //Setup
 export default async function({login, imports, data, q, account}, {enabled = false, token = "", sandbox = false, extras = false} = {}) {
   //Plugin execution
@@ -110,15 +150,7 @@ export default async function({login, imports, data, q, account}, {enabled = fal
             //Apple music do a lot of lazy-loading preventing the use of networkIdle
             await new Promise(solve => setTimeout(solve, 10 * 1000))
             tracks = [
-              ...await frame.evaluate(() => {
-                const clean = text => (text || "").replace(/[\s\n\r]*(Explicit\s*Content|Explicit)[\s\n\r]*$/i, "").trim()
-                const tracklist = document.querySelector("embed-root").shadowRoot.querySelector(".audio-tracklist")
-                return [...tracklist.querySelectorAll("embed-audio-tracklist-item")].map(item => ({
-                  name: clean(item.querySelector(".audio-tracklist-item__metadata h3")?.innerText ?? ""),
-                  artist: clean(item.querySelector(".audio-tracklist-item__metadata h4")?.innerText ?? ""),
-                  artwork: item.querySelector("apple-music-artwork")?.shadowRoot?.querySelector("picture source")?.srcset?.split(",")?.[0]?.replace(/\s+\d+x$/, ""),
-                }))
-              }),
+              ...await frame.evaluate(extractPlaylistTracks, "apple"),
             ]
             break
           }
@@ -127,15 +159,7 @@ export default async function({login, imports, data, q, account}, {enabled = fal
             //Parse tracklist
             await frame.waitForSelector("ol")
             tracks = [
-              ...await frame.evaluate(() => {
-                const clean = text => (text || "").replace(/[\s\n\r]*(Explicit\s*Content|Explicit)[\s\n\r]*$/i, "").trim()
-                return [...document.querySelectorAll("ol li")].map(tr => ({
-                  name: clean(tr.querySelector("h3")?.innerText ?? ""),
-                  artist: clean(tr.querySelector("h4")?.innerText ?? ""),
-                  //Spotify doesn't provide artworks so we fallback on playlist artwork instead
-                  artwork: window.getComputedStyle(document.querySelector("div[style^='--image-src:']") ?? null)?.backgroundImage.match(/^url\("(?<url>https:...+)"\)$/)?.groups?.url ?? null,
-                }))
-              }),
+              ...await frame.evaluate(extractPlaylistTracks, "spotify"),
             ]
             break
           }
