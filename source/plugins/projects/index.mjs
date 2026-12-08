@@ -34,7 +34,7 @@ export default async function({login, data, imports, graphql, q, queries, accoun
       }
     }
     catch (error) {
-      console.debug(`metrics/compute/${login}/plugins > projects > legacy projects query unavailable (sunsetted)`)
+      console.debug(`metrics/compute/${login}/plugins > projects > legacy projects query unavailable (retired)`)
     }
 
     //Retrieve repositories projects from graphql api
