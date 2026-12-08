@@ -1,5 +1,49 @@
 import rss from "rss-parser"
 
+// Treat feed and page content as untrusted; only contact the provider's known hosts.
+const requestOptions = {timeout: 10000, maxRedirects: 0, maxContentLength: 2 * 1024 * 1024}
+
+function trustedUrl(value, hosts) {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== "https:" || !hosts.includes(url.hostname) || url.username || url.password || url.port)
+      return null
+    return url
+  }
+  catch {
+    return null
+  }
+}
+
+function filmLink(value) {
+  const url = trustedUrl(value, ["letterboxd.com"])
+  // Diary entries may use /username/film/slug/; fetch the canonical public film page.
+  const slug = url?.pathname.match(/^\/(?:[a-z0-9_-]+\/)?film\/([a-z0-9-]+)(?:\/\d+)?\/?$/i)?.[1]
+  return slug ? `https://letterboxd.com/film/${slug.toLowerCase()}/` : null
+}
+
+async function posterData(axios, value) {
+  const url = trustedUrl(value, ["a.ltrbxd.com", "s.ltrbxd.com"])
+  if (!url)
+    return ""
+  try {
+    const {data, headers} = await axios.get(url.href, {...requestOptions, responseType: "arraybuffer"})
+    const bytes = Buffer.from(data)
+    if (bytes.length > requestOptions.maxContentLength)
+      return ""
+    const type = String(headers?.["content-type"] || "").split(";")[0].trim().toLowerCase()
+    const jpeg = bytes.length >= 3 && bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))
+    const png = bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    const webp = bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP"
+    if (!((type === "image/jpeg" && jpeg) || (type === "image/png" && png) || (type === "image/webp" && webp)))
+      return ""
+    return `data:${type};base64,${bytes.toString("base64")}`
+  }
+  catch {
+    return ""
+  }
+}
+
 export default async function({login, q, imports, data, account}, {enabled = false, extras = false} = {}) {
   try {
     if ((!q.letterboxd) || (!imports.metadata.plugins.letterboxd.enabled(enabled, {extras})))
@@ -7,6 +51,11 @@ export default async function({login, q, imports, data, account}, {enabled = fal
 
     let {user, limit} = imports.metadata.plugins.letterboxd.inputs({data, account, q})
     if (!user) user = login
+    if (typeof user !== "string" || !/^[a-z0-9_-]+$/i.test(user))
+      throw new Error("Invalid Letterboxd username")
+    limit = Math.max(0, Math.min(10, Math.floor(Number(limit) || 0)))
+    if (!limit)
+      return {user, films: []}
 
     const source = `https://letterboxd.com/${user}/rss/`
     const parser = new rss({
@@ -20,16 +69,17 @@ export default async function({login, q, imports, data, account}, {enabled = fal
     })
 
     console.debug(`metrics/compute/${login}/plugins > letterboxd > fetching RSS from ${source}`)
-    const {items} = await parser.parseURL(source)
+    const {data: feed} = await imports.axios.get(source, {...requestOptions, responseType: "text"})
+    const {items} = await parser.parseString(feed)
 
     // Collect all film links — from both direct film entries AND list descriptions
     const filmLinks = new Map() // url -> {title, year, rating} partial info
 
     for (const item of items) {
       // Direct film diary/watch entries
-      if (item.guid && (item.guid.includes("letterboxd-watch-") || item.guid.includes("letterboxd-diary-"))) {
-        const url = (item.link || "").split("?")[0].replace(/\/$/, "") + "/"
-        if (url.includes("letterboxd.com/")) {
+      if (typeof item.guid === "string" && (item.guid.includes("letterboxd-watch-") || item.guid.includes("letterboxd-diary-"))) {
+        const url = filmLink(item.link)
+        if (url) {
           filmLinks.set(url, {
             title: item.filmTitle || item.title || "",
             year: item.filmYear || "",
@@ -43,9 +93,9 @@ export default async function({login, q, imports, data, account}, {enabled = fal
         const filmPattern = /href="(https?:\/\/letterboxd\.com\/film\/[^"]+)"[^>]*>([^<]+)<\/a>/g
         let match
         while ((match = filmPattern.exec(item.content)) !== null) {
-          const url = match[1].replace(/\/$/, "") + "/"
+          const url = filmLink(match[1])
           const title = match[2].trim()
-          if (!filmLinks.has(url))
+          if (url && !filmLinks.has(url))
             filmLinks.set(url, {title, year: "", rating: 0})
         }
       }
@@ -61,7 +111,8 @@ export default async function({login, q, imports, data, account}, {enabled = fal
         console.debug(`metrics/compute/${login}/plugins > letterboxd > fetching poster for ${filmUrl}`)
         const {data: html} = await imports.axios.get(filmUrl, {
           headers: {"User-Agent": "Mozilla/5.0 (compatible; Metrics/3.0)"},
-          timeout: 10000,
+          ...requestOptions,
+          responseType: "text",
         })
 
         // Extract og:image for the movie poster
@@ -85,7 +136,7 @@ export default async function({login, q, imports, data, account}, {enabled = fal
         }
 
         // Convert poster to base64 for SVG embedding
-        const artwork = poster ? await imports.imgb64(poster) : ""
+        const artwork = await posterData(imports.axios, poster)
 
         films.push({
           title,
