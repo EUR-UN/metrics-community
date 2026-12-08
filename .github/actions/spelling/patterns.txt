@@ -95,3 +95,7 @@ place_id: ".*"
 \brnbqkbnr\b
 \bRNBQKBNR\b
 \bpgn\b
+
+# Exact imported spam title and placeholder literals used for classification.
+"add uptade"
+"asdf"
