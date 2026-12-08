@@ -35,7 +35,10 @@ jobs:
       - name: Update master mirror branch
         id: update_mirror
         run: |
-          git checkout master
+          # Both origin and upstream have a master branch. Always start from
+          # our mirror's explicit remote-tracking ref, never Git's DWIM guess.
+          git fetch origin master
+          git switch --force-create master origin/master
           UPSTREAM_COMMITS=$(git rev-list master..upstream/master --count)
           echo "Upstream commits ahead of master mirror: $UPSTREAM_COMMITS"
           if [ "$UPSTREAM_COMMITS" -gt 0 ]; then
