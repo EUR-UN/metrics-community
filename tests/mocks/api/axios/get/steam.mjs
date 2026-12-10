@@ -681,7 +681,6 @@ export default function({faker, url, options, login = faker.internet.userName()}
           playtime_2weeks: 30,
           playtime_forever: 2693,
           img_icon_url: "ec431ecb2a5178c5a01bb15550f112f93af029bb",
-          rtime_last_played: Math.floor(Date.now() / 1000) - 86400,
         }]}},
       }
     }

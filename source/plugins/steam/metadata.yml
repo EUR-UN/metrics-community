@@ -97,6 +97,7 @@ inputs:
 
       Games with last played timestamp older than this threshold will not be displayed under recently-played.
       Default is 14 (matching Steam's 2-week recent activity window). Use 0 to disable time limit.
+      Games returned without a last-played timestamp are only included for windows of at least 14 days or when the time limit is disabled.
     type: number
     min: 0
     default: 14
